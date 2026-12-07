@@ -1,0 +1,5 @@
+set nocompatible encoding=utf-8
+let &rtp = expand('<sfile>:p:h:h') . ',' . expand('~/.vim/bundle/vader.vim') . ',' . &rtp
+filetype plugin on
+runtime plugin/prettyview.vim
+runtime plugin/vader.vim

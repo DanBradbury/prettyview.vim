@@ -1,0 +1,77 @@
+*prettyview.txt*  Read markdown rendered, inside Vim
+
+==============================================================================
+CONTENTS                                                          *prettyview*
+
+PrettyView renders a markdown buffer into a read-only buffer: headings with
+rules, wrapped paragraphs, bold/italic/strikethrough, inline code pills,
+shaded code blocks with the language's own syntax highlighting, box-drawn
+tables, bullets, task lists, block quotes and GitHub alerts, with link
+markup hidden. Written in Vim9 script; needs Vim 9.1 with |+textprop|.
+
+==============================================================================
+COMMANDS                                                 *prettyview-commands*
+
+                                                                 *:PrettyView*
+:PrettyView         Switch the current window between the markdown source and
+                    its rendering. The cursor maps to the matching line both
+                    ways. Run it again (or press q) to get back to the source.
+
+                                                            *:PrettyViewSplit*
+:PrettyViewSplit    Open the rendering in a split next to the source. It
+                    re-renders as you edit and scrolls with your cursor. Run it
+                    again (or press q in the preview) to close it.
+
+Mappings for your vimrc: >
+    nmap <leader>mp <Plug>(PrettyView)
+    nmap <leader>ms <Plug>(PrettyViewSplit)
+<
+==============================================================================
+PREVIEW BUFFER KEYS                                          *prettyview-keys*
+
+    q           back to the source (or close the split)
+    <CR>, gx    follow the link under the cursor: URLs open in your browser,
+                #anchors jump to the heading, relative paths are edited
+    ]] / [[     next / previous heading
+    R           re-render
+
+==============================================================================
+OPTIONS                                                   *prettyview-options*
+
+g:prettyview_max_width      Widest text column (default 100). The text wraps
+                            at the smaller of this and the window width.
+g:prettyview_margin         Left margin in columns (default 2).
+g:prettyview_split          Command that opens the split
+                            (default 'vertical rightbelow new').
+g:prettyview_scroll_sync    0 to stop the split following the cursor.
+g:prettyview_code_syntax    0 to skip syntax highlighting in code blocks.
+g:prettyview_glyphs         Dict overriding glyphs; keys: bullets (list),
+                            task_todo, task_done, quote, hr, h1, h2. >
+    let g:prettyview_glyphs = {'bullets': ['-', '*', '+']}
+<
+Task boxes use Nerd Font icons when 'guifont' names a Nerd Font, else
+"[ ]" and "[x]".
+
+==============================================================================
+HIGHLIGHTS                                             *prettyview-highlights*
+
+Colours come from your colour scheme (Title, String, Comment, ...), and code
+backgrounds are blended from Normal. They are rebuilt on |ColorScheme|, then
+the User PrettyViewHighlights autocommand fires, so you can override: >
+    autocmd User PrettyViewHighlights hi PrettyViewH1 guifg=#ff8800 gui=bold
+<
+Groups: PrettyViewH1 .. PrettyViewH6, PrettyViewRule, PrettyViewBold,
+PrettyViewItalic, PrettyViewBoldItalic, PrettyViewStrike, PrettyViewCode,
+PrettyViewCodeBlock, PrettyViewCodeLang, PrettyViewLink, PrettyViewImage,
+PrettyViewFootnote, PrettyViewQuote, PrettyViewQuoteBar, PrettyViewNote,
+PrettyViewTip, PrettyViewImportant, PrettyViewWarning, PrettyViewCaution,
+PrettyViewBullet, PrettyViewTaskDone, PrettyViewTaskTodo,
+PrettyViewTableHeader, PrettyViewBorder.
+
+==============================================================================
+LIMITS                                                     *prettyview-limits*
+
+Vim draws one monospace font in one size, so headings are told apart by
+colour and rules, not size, and images show as "[image: alt text]".
+
+ vim:tw=78:ts=8:ft=help:norl:

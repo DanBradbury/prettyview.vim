@@ -1,0 +1,80 @@
+" Run: vim -Nu test/vimrc -c 'Vader! test/*.vader'
+
+Execute (helpers):
+  function! Render(lines, ...) abort
+    return map(prettyview#render#Render(a:lines, a:0 ? a:1 : 40), 'v:val.t')
+  endfunction
+  function! Props(lines) abort
+    return map(prettyview#render#Render(a:lines, 40), 'v:val.p')
+  endfunction
+
+Execute (ATX heading gets a rule):
+  AssertEqual ['Title', repeat('━', 40)], Render(['# Title'])
+
+Execute (setext heading):
+  AssertEqual ['Sub', repeat('─', 40)], Render(['Sub', '---'])
+
+Execute (paragraph lines are joined and wrapped):
+  AssertEqual ['one two three four five six seven eight', 'nine ten'],
+        \ Render(['one two three four', 'five six seven eight nine ten'])
+
+Execute (hard break does not duplicate words):
+  AssertEqual ['a b', 'c d'], Render(['a b  ', 'c d'])
+
+Execute (emphasis markers are removed and styled):
+  AssertEqual ['bold and italic'], Render(['**bold** and *italic*'])
+  AssertEqual [[0, 4, 'bold'], [9, 6, 'italic']], Props(['**bold** and *italic*'])[0]
+
+Execute (intraword underscores and lone stars stay literal):
+  AssertEqual ['snake_case_word 5 * 3'], Render(['snake_case_word 5 * 3'])
+
+Execute (links keep the text and carry the url):
+  AssertEqual ['see docs'], Render(['see [docs](https://x.y)'])
+  AssertEqual [[4, 4, 'link', 'https://x.y']], Props(['see [docs](https://x.y)'])[0]
+
+Execute (reference links):
+  AssertEqual ['go here'], Render(['go [here][r]', '', '[r]: https://r.example'])
+
+Execute (inline code is padded):
+  let nb = nr2char(0xa0)
+  AssertEqual ['run ' . nb . 'make' . nb], Render(['run `make`'])
+
+Execute (tight list):
+  AssertEqual ['• a', '• b', '  ◦ c'], Render(['- a', '- b', '  - c'])
+
+Execute (ordered list followed by another list stays tight):
+  AssertEqual ['1. a', '2. b', '', '• c'], Render(['1. a', '2. b', '', '- c'])
+
+Execute (task list):
+  let g:prettyview_glyphs = {'task_todo': '[ ]', 'task_done': '[x]'}
+  AssertEqual ['[ ] todo', '[x] done'], Render(['- [ ] todo', '- [x] done'])
+  unlet g:prettyview_glyphs
+
+Execute (blockquote and alert):
+  AssertEqual ['▌ quoted'], Render(['> quoted'])
+  AssertEqual ['▌ Note', '▌ body'], Render(['> [!NOTE]', '> body'])
+
+Execute (table):
+  AssertEqual [
+        \ '┌───┬────┐',
+        \ '│ A │ Bb │',
+        \ '├───┼────┤',
+        \ '│ 1 │  2 │',
+        \ '└───┴────┘'], Render(['| A | Bb |', '|---|---:|', '| 1 | 2 |'])
+
+Execute (table cells wrap to fit):
+  let out = Render(['| a | b |', '|---|---|', '| ' . repeat('word ', 10) . '| x |'], 30)
+  Assert max(map(copy(out), 'strdisplaywidth(v:val)')) <= 30, string(out)
+
+Execute (fenced code keeps content and language):
+  let out = prettyview#render#Render(['```py', 'x = 1', '```'], 20)
+  AssertEqual 'py', trim(out[0].t)
+  AssertEqual '  x = 1', substitute(out[1].t, '\s\+$', '', '')
+  AssertEqual 'py', out[1].lang
+
+Execute (html comments and tags are hidden):
+  AssertEqual ['text'], Render(['<!-- hidden -->', '<p align="center">text</p>'])
+
+Execute (source line mapping):
+  let out = prettyview#render#Render(['# T', '', 'para'], 20)
+  AssertEqual [1, 1, 0, 3], map(copy(out), 'v:val.s')
