@@ -119,13 +119,15 @@ export def Show(rendered: list<dict<any>>, margin: number): void
       continue
     endif
     k += 1
-    prop_add(i + 1, margin + 1, {type: ANCHOR, length: max([1, len(l.t)]), id: k})
+    # Zero width: a textprop popup goes after the end of its property, so this
+    # puts the image's top-left corner right under the caption's first cell.
+    prop_add(i + 1, margin + 1, {type: ANCHOR, length: 0, id: k})
     add(ids, popup_create('', {
       textprop: ANCHOR,
       textpropid: k,
       textpropwin: win_getid(),
       pos: 'topleft',
-      line: 1,
+      line: 0,
       col: 0,
       image: {data: l.imgdata.data, width: l.imgdata.width, height: l.imgdata.height},
       fixed: true,
