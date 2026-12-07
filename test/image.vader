@@ -45,3 +45,27 @@ Execute (missing and remote images are left as captions):
   AssertEqual 2, len(out)
   AssertEqual 0, has_key(out[0], 'imgdata') || has_key(out[1], 'imgdata')
   unlet g:prettyview_cell_pixels
+
+Execute (remote images are not trusted by default):
+  silent! unlet g:prettyview_remote_images
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://img.shields.io/badge/x.png')
+  let g:prettyview_remote_images = 0
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://img.shields.io/badge/x.png')
+
+Execute (g:prettyview_remote_images = 1 trusts every http(s) host):
+  let g:prettyview_remote_images = 1
+  AssertEqual v:true, prettyview#image#RemoteAllowed('https://img.shields.io/badge/x.png')
+  AssertEqual v:true, prettyview#image#RemoteAllowed('http://example.com/a.png')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('ftp://example.com/a.png')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('docs/a.png')
+
+Execute (a list trusts only those hosts and their subdomains):
+  let g:prettyview_remote_images = ['github.com', 'IMG.shields.io']
+  AssertEqual v:true, prettyview#image#RemoteAllowed('https://github.com/o/r/raw/main/a.png')
+  AssertEqual v:true, prettyview#image#RemoteAllowed('https://user-images.github.com/a.png')
+  AssertEqual v:true, prettyview#image#RemoteAllowed('https://img.shields.io/badge/x.png')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://notgithub.com/a.png')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://github.com.evil.example/a.png')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://evil.example/?github.com')
+  AssertEqual v:false, prettyview#image#RemoteAllowed('https://github.com@evil.example/a.png')
+  unlet g:prettyview_remote_images

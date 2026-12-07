@@ -62,10 +62,22 @@ not image files, so PrettyView decodes them with tools/decode_image.py, which
 needs Python with Pillow (pip install Pillow). Without these, images stay as
 captions.
 
-Only local files work for now, relative to the markdown file. Remote (http)
-images and formats Pillow cannot read, such as SVG, stay as captions.
+Local paths are relative to the markdown file. Remote (http and https)
+images are only downloaded from hosts you trust, see
+|g:prettyview_remote_images|. Formats Pillow cannot read, such as SVG (most
+badges), stay as captions.
 
 g:prettyview_images         0 to keep images as captions (default 1).
+                                                  *g:prettyview_remote_images*
+g:prettyview_remote_images  Which remote images to download. Off by default,
+                            so opening a markdown file makes no network
+                            requests. 1 trusts every host; a list trusts only
+                            those hosts and their subdomains: >
+    let g:prettyview_remote_images = ['github.com', 'githubusercontent.com']
+<                           Downloads run in the background (Python's urllib,
+                            10 second timeout, at most 10 MB) into Vim's temp
+                            directory, once per url per session. The preview
+                            shows the caption until the image arrives.
 g:prettyview_python         Python to run the decoder with (default 'python'
                             on Windows, 'python3' elsewhere).
 g:prettyview_image_max_rows Tallest image in screen lines (default 20).

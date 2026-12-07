@@ -10,13 +10,25 @@ vim9script
 # caption to make room; Show() anchors a popup holding the pixels to a text
 # property on the caption, so it scrolls with the text.
 
+#
+# Remote (http/https) images are only fetched when g:prettyview_remote_images
+# trusts their host.  tools/fetch_image.py downloads them in a background job
+# into Vim's temp dir (once per url per session); until then they show as
+# captions, and every preview is re-rendered when a download finishes.
+
 const DECODER: string = expand('<sfile>:p:h:h:h') .. '/tools/decode_image.py'
+const FETCHER: string = expand('<sfile>:p:h:h:h') .. '/tools/fetch_image.py'
 const ANCHOR: string = 'prettyview_imganchor'
 
 # decoded images: key -> {data: blob, width: number, height: number}
 var cache: dict<dict<any>> = {}
 # preview buffer number -> popup ids
 var popups: dict<list<number>> = {}
+# remote url -> downloaded file ('' when the download failed)
+var downloads: dict<string> = {}
+# remote urls being downloaded
+var pending: dict<bool> = {}
+var redraw_timer: number = -1
 
 def Python(): string
   return get(g:, 'prettyview_python', has('win32') ? 'python' : 'python3')
@@ -40,8 +52,87 @@ def CellPixels(): list<number>
   return [8, 17]
 enddef
 
-# Local file for an image url, or '' (remote images are not supported yet).
+# Whether g:prettyview_remote_images lets us download `url`: off by default;
+# true trusts every host, a list trusts those hosts and their subdomains.
+export def RemoteAllowed(url: string): bool
+  var host: string = tolower(matchstr(url, '^\chttps\=://\%([^/?#@]*@\)\=\zs[^/?#:]\+'))
+  if host == ''
+    return false
+  endif
+  if !has('job')
+    return false
+  endif
+  var trust: any = get(g:, 'prettyview_remote_images', false)
+  if type(trust) == v:t_list
+    for h in trust
+      var t: string = tolower(type(h) == v:t_string ? h : string(h))
+      if host == t || host =~ '\V.' .. escape(t, '\') .. '\$'
+        return true
+      endif
+    endfor
+    return false
+  endif
+  return !!trust
+enddef
+
+# Re-render every open preview (after downloads finish), once per batch.
+def RedrawLater(): void
+  if redraw_timer >= 0
+    return
+  endif
+  redraw_timer = timer_start(50, (_) => {
+    redraw_timer = -1
+    for info in getwininfo()
+      if !empty(getbufvar(info.bufnr, 'prettyview', {}))
+        win_execute(info.winid, 'call prettyview#Refill()')
+      endif
+    endfor
+  })
+enddef
+
+def Fetch(url: string): void
+  pending[url] = true
+  var out: string = tempname()
+  var err: list<string> = []
+  var cmd: list<string> = [Python(), '-I', FETCHER, url, tr(out, '\', '/')]
+  var fetch_job: job = job_start(cmd, {
+    in_io: 'null', out_io: 'null',
+    err_cb: (_, msg) => add(err, msg),
+    exit_cb: (_, status) => {
+      remove(pending, url)
+      downloads[url] = status == 0 && filereadable(out) ? out : ''
+      if status != 0
+        echomsg join(err, ' ')
+      endif
+      RedrawLater()
+    },
+  })
+  if job_status(fetch_job) == 'fail'
+    remove(pending, url)
+    downloads[url] = ''
+  endif
+enddef
+
+# Downloaded file for a trusted remote url; starts the download and returns ''
+# while there is none yet.
+def Remote(url: string): string
+  if !RemoteAllowed(url)
+    return ''
+  endif
+  if has_key(downloads, url)
+    return downloads[url]
+  endif
+  if !has_key(pending, url)
+    Fetch(url)
+  endif
+  return ''
+enddef
+
+# File to decode for an image url, or '' when there is none (yet).
 def Resolve(url: string, dir: string): string
+  if url =~? '^https\=://'
+    return Remote(url)
+  endif
   if url == '' || url =~ '^\a[[:alnum:]+.-]*:' && url !~ '^\a:[\\/]' && url !~ '^file:'
     return ''
   endif
