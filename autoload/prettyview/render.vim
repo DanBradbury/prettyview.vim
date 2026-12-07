@@ -47,8 +47,11 @@ export def Glyphs(): dict<any>
   return extend(glyphs, get(g:, 'prettyview_glyphs', {}))
 enddef
 
-export def Render(lines: list<string>, width: number): list<dict<any>>
-  var ctx: dict<any> = {depth: 0, tight: false, refs: {}, glyphs: Glyphs()}
+# opts.images: put each image of an image-only paragraph on its own line,
+# tagged with `img: url`, so the caller can show the picture under it.
+export def Render(lines: list<string>, width: number, opts: dict<any> = {}): list<dict<any>>
+  var ctx: dict<any> = {depth: 0, tight: false, refs: {}, glyphs: Glyphs(),
+    images: get(opts, 'images', false)}
   var L: list<string> = mapnew(lines, (_, v) => Clean(v))
   # YAML front matter: show it as a yaml code block
   if !empty(L) && L[0] =~ '^---\s*$'
@@ -335,12 +338,47 @@ def Paragraph(lines: list<string>, nums: list<number>, width: number, ctx: dict<
   if r.t =~ '^\_s*$'
     return []
   endif
+  if ctx.images
+    var pics: list<dict<any>> = ImageLines(r, nums[0])
+    if !empty(pics)
+      return pics
+    endif
+  endif
   var wrapped: list<dict<any>> = Wrap(r, width)
   var out: list<dict<any>> = []
   var cnt: number = len(wrapped)
   for k in range(cnt)
     var src: number = nums[min([len(nums) - 1, k * len(nums) / cnt])]
     add(out, Mk(wrapped[k].t, wrapped[k].p, src))
+  endfor
+  return out
+enddef
+
+# If the paragraph is nothing but images (a logo, a screenshot, a row of
+# badges), return one caption line per image with `img` set to its source;
+# otherwise [].  ImagePiece() puts the image's own src link right after its
+# 'image' prop; a surrounding [..](href) link comes before it.
+def ImageLines(r: dict<any>, src: number): list<dict<any>>
+  var covered: list<bool> = repeat([false], len(r.t))
+  var out: list<dict<any>> = []
+  for i in range(len(r.p))
+    var p: list<any> = r.p[i]
+    if p[2] != 'image'
+      continue
+    endif
+    var url: string = i + 1 < len(r.p) && r.p[i + 1][2] == 'link' ? r.p[i + 1][3] : ''
+    for b in range(p[0], p[0] + p[1] - 1)
+      covered[b] = true
+    endfor
+    var caption: string = strpart(r.t, p[0], p[1])
+    var ln: dict<any> = Mk(caption, Clip(r.p, p[0], p[0] + p[1]), src)
+    ln.img = url
+    add(out, ln)
+  endfor
+  for b in range(len(r.t))
+    if !covered[b] && strpart(r.t, b, 1) !~ '\_s'
+      return []
+    endif
   endfor
   return out
 enddef

@@ -53,6 +53,29 @@ Task boxes use Nerd Font icons when 'guifont' names a Nerd Font, else
 "[ ]" and "[x]".
 
 ==============================================================================
+IMAGES (EXPERIMENTAL)                                      *prettyview-images*
+
+With Vim 9.2.0612 or later built with |+image|, images that stand alone in a
+paragraph (a logo, a screenshot, a row of badges) are drawn in popups under
+their "[image: alt]" caption and scroll with the text. Vim takes raw pixels,
+not image files, so PrettyView decodes them with tools/decode_image.py, which
+needs Python with Pillow (pip install Pillow). Without these, images stay as
+captions.
+
+Only local files work for now, relative to the markdown file. Remote (http)
+images and formats Pillow cannot read, such as SVG, stay as captions.
+
+g:prettyview_images         0 to keep images as captions (default 1).
+g:prettyview_python         Python to run the decoder with (default 'python'
+                            on Windows, 'python3' elsewhere).
+g:prettyview_image_max_rows Tallest image in screen lines (default 20).
+                            Images are scaled down to fit this and the text
+                            width, never up.
+g:prettyview_cell_pixels    [width, height] of a screen cell in pixels, used
+                            to size images. Default: |getcellpixels()|, else
+                            [8, 17].
+
+==============================================================================
 HIGHLIGHTS                                             *prettyview-highlights*
 
 Colours come from your colour scheme (Title, String, Comment, ...), and code
@@ -72,6 +95,7 @@ PrettyViewTableHeader, PrettyViewBorder.
 LIMITS                                                     *prettyview-limits*
 
 Vim draws one monospace font in one size, so headings are told apart by
-colour and rules, not size, and images show as "[image: alt text]".
+colour and rules, not size. Images show as "[image: alt text]" unless image
+popups are available, see |prettyview-images|.
 
  vim:tw=78:ts=8:ft=help:norl:

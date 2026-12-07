@@ -1,0 +1,47 @@
+" Image popups (PoC).  The popups themselves need Vim 9.2.0612+ with +image;
+" these tests cover the parts that do not: layout and decoding.
+
+Execute (image-only paragraphs become one caption line per image):
+  let out = prettyview#render#Render(['![Logo](a.png) ![CI](b.svg)'], 40, {'images': v:true})
+  AssertEqual ['[image: Logo]', '[image: CI]'], map(copy(out), 'v:val.t')
+  AssertEqual ['a.png', 'b.svg'], map(copy(out), 'v:val.img')
+
+Execute (linked badges keep the image source, not the link target):
+  let out = prettyview#render#Render(['[![CI](badge.svg)](https://ci.example)'], 40, {'images': v:true})
+  AssertEqual 'badge.svg', out[0].img
+
+Execute (images inside text stay inline):
+  let out = prettyview#render#Render(['see ![x](a.png) here'], 40, {'images': v:true})
+  AssertEqual ['see [image: x] here'], map(copy(out), 'v:val.t')
+  AssertEqual 0, has_key(out[0], 'img')
+
+Execute (without the option nothing changes):
+  let out = prettyview#render#Render(['![Logo](a.png) ![CI](b.svg)'], 40)
+  AssertEqual ['[image: Logo] [image: CI]'], map(copy(out), 'v:val.t')
+
+Execute (Expand decodes local images and reserves rows under the caption):
+  let g:prettyview_cell_pixels = [8, 17]
+  let dir = fnamemodify(g:vader_file, ':p:h') . '/fixtures'
+  let rendered = prettyview#render#Render(['# T', '', '![dot](dot.png)', '', 'after'], 40, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, dir, 40)
+  " 80x34 px fits in 40 cells, and 34 px / 17 px per row = 2 reserved rows
+  AssertEqual ['T', repeat('━', 40), '', '[image: dot]', '', '', '', 'after'], map(copy(out), 'v:val.t')
+  let cap = out[3]
+  AssertEqual [80, 34, 80 * 34 * 4], [cap.imgdata.width, cap.imgdata.height, len(cap.imgdata.data)]
+  AssertEqual [3, 3], [out[4].s, out[5].s]
+
+Execute (Expand scales big images down to the text width):
+  let g:prettyview_cell_pixels = [4, 17]
+  let rendered = prettyview#render#Render(['![dot](dot.png)'], 10, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 10)
+  " max 10 cells * 4 px = 40 px wide; 80x34 scales to 40x17: one row
+  AssertEqual [40, 17], [out[0].imgdata.width, out[0].imgdata.height]
+  AssertEqual 2, len(out)
+
+Execute (missing and remote images are left as captions):
+  let g:prettyview_cell_pixels = [8, 17]
+  let rendered = prettyview#render#Render(['![a](nope.png) ![b](https://x.y/b.png)'], 40, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
+  AssertEqual 2, len(out)
+  AssertEqual 0, has_key(out[0], 'imgdata') || has_key(out[1], 'imgdata')
+  unlet g:prettyview_cell_pixels

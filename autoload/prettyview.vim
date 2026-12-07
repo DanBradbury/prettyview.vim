@@ -2,6 +2,7 @@ vim9script
 # autoload/prettyview.vim - show a markdown buffer rendered in Vim
 
 import autoload 'prettyview/render.vim'
+import autoload 'prettyview/image.vim'
 
 # prop type -> [highlight group, priority]
 const TYPES: dict<list<any>> = {
@@ -173,7 +174,12 @@ export def Refill(): void
   var size: list<number> = Width()
   var width: number = size[0]
   var margin: number = size[1]
-  var rendered: list<dict<any>> = render.Render(getbufline(pv.src, 1, '$'), width)
+  var images: bool = image.Enabled()
+  var rendered: list<dict<any>> = render.Render(getbufline(pv.src, 1, '$'), width, {images: images})
+  if images
+    image.Clear(bufnr())
+    rendered = image.Expand(rendered, fnamemodify(bufname(pv.src), ':p:h'), width)
+  endif
   var pad: string = repeat(' ', margin)
 
   var view: dict<number> = winsaveview()
@@ -215,6 +221,9 @@ export def Refill(): void
   endfor
   setlocal nomodifiable nomodified
 
+  if images
+    image.Show(rendered, margin)
+  endif
   Syntax(langs)
   winrestview(view)
 enddef
@@ -314,6 +323,9 @@ def SetupPreview(src: number, mode: string): void
   nnoremap <buffer> <silent> ]] <ScriptCmd>Heading(1)<CR>
   nnoremap <buffer> <silent> [[ <ScriptCmd>Heading(-1)<CR>
   nnoremap <buffer> <silent> R <ScriptCmd>Refill()<CR>
+
+  # image popups are not tied to the buffer's lifetime: close them ourselves
+  execute 'autocmd BufWipeout <buffer=' .. bufnr() .. '> ++once image.Clear(' .. bufnr() .. ')'
 enddef
 
 # Re-render preview windows whose width changed (VimResized / WinResized).
