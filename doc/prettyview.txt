@@ -62,12 +62,17 @@ not image files, so PrettyView decodes them with tools/decode_image.py, which
 needs Python with Pillow (pip install Pillow). Without these, images stay as
 captions.
 
+SVG images (most badges) are rasterized with resvg
+(https://github.com/linebender/resvg) when it is installed; without it they
+stay as captions. Install it with "winget install linebender.resvg",
+"brew install resvg" or "cargo install resvg".
+
 Local paths are relative to the markdown file. Remote (http and https)
 images are only downloaded from hosts you trust, see
-|g:prettyview_remote_images|. Formats Pillow cannot read, such as SVG (most
-badges), stay as captions.
+|g:prettyview_remote_images|.
 
 g:prettyview_images         0 to keep images as captions (default 1).
+g:prettyview_resvg          resvg program used for SVG (default 'resvg').
                                                   *g:prettyview_remote_images*
 g:prettyview_remote_images  Which remote images to download. Off by default,
                             so opening a markdown file makes no network

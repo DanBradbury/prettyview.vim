@@ -46,6 +46,30 @@ Execute (missing and remote images are left as captions):
   AssertEqual 0, has_key(out[0], 'imgdata') || has_key(out[1], 'imgdata')
   unlet g:prettyview_cell_pixels
 
+Execute (without resvg an SVG stays a caption):
+  let g:prettyview_cell_pixels = [8, 17]
+  let g:prettyview_resvg = 'no-such-resvg'
+  let rendered = prettyview#render#Render(['![badge](badge.svg)'], 40, {'images': v:true})
+  silent let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
+  AssertEqual 1, len(out)
+  AssertEqual 0, has_key(out[0], 'imgdata')
+  unlet g:prettyview_resvg g:prettyview_cell_pixels
+
+Execute (with resvg an SVG is rasterized at its own size):
+  if !executable('resvg')
+    Log 'SKIPPED: resvg is not installed'
+  else
+    let g:prettyview_cell_pixels = [8, 17]
+    let rendered = prettyview#render#Render(['![badge](badge.svg)'], 40, {'images': v:true})
+    let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
+    " 80x20 px: two rows of 17 px
+    AssertEqual [80, 20, 3], [out[0].imgdata.width, out[0].imgdata.height, len(out)]
+    " left half #555, right half #4c1, opaque
+    AssertEqual [0x55, 0x55, 0x55, 0xff], map(range(4), 'out[0].imgdata.data[v:val]')
+    AssertEqual [0x44, 0xcc, 0x11, 0xff], map(range(4), 'out[0].imgdata.data[(10 * 80 + 60) * 4 + v:val]')
+    unlet g:prettyview_cell_pixels
+  endif
+
 Execute (remote images are not trusted by default):
   silent! unlet g:prettyview_remote_images
   AssertEqual v:false, prettyview#image#RemoteAllowed('https://img.shields.io/badge/x.png')

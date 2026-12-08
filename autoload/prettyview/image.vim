@@ -3,7 +3,8 @@ vim9script
 #
 # Needs Vim 9.2.0612+ built with +image (popup `image` option).  Vim takes
 # raw RGBA pixels, not image files, so tools/decode_image.py (Python with
-# Pillow) decodes and scales each image first.
+# Pillow) decodes and scales each image first.  Pillow cannot read SVG, so
+# when resvg is installed the decoder rasterizes SVGs with it.
 #
 # Flow: the renderer puts each image of an image-only paragraph on its own
 # caption line.  Expand() decodes the image and inserts blank lines under the
@@ -147,7 +148,10 @@ enddef
 
 # Decode `path` to fit in max_w x max_h pixels; {} when that fails.
 def Decode(path: string, max_w: number, max_h: number): dict<any>
-  var key: string = path .. '|' .. max_w .. 'x' .. max_h .. '|' .. getftime(path)
+  # SVGs are rasterized with resvg when it is installed
+  var resvg: string = get(g:, 'prettyview_resvg', 'resvg')
+  resvg = executable(resvg) == 1 ? exepath(resvg) : ''
+  var key: string = path .. '|' .. max_w .. 'x' .. max_h .. '|' .. getftime(path) .. '|' .. resvg
   if has_key(cache, key)
     return cache[key]
   endif
@@ -155,6 +159,9 @@ def Decode(path: string, max_w: number, max_h: number): dict<any>
   # forward slashes: backslashes in Windows paths get eaten when 'shell' is a
   # POSIX shell (e.g. Vim started from Git Bash); Python accepts either
   var args: list<string> = [Python(), '-I', DECODER, path, string(max_w), string(max_h), out]
+  if resvg != ''
+    add(args, resvg)
+  endif
   var cmd: string = join(mapnew(args, (_, a) => shellescape(tr(a, '\', '/'))))
   var res: list<string> = mapnew(systemlist(cmd), (_, v) => trim(v))
   var img: dict<any> = {}

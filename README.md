@@ -6,7 +6,8 @@ emphasis, inline code pills, shaded code blocks with real syntax highlighting,
 box-drawn tables that wrap to fit, bullets, task lists, quotes and GitHub
 alerts. Link markup is hidden, and `<CR>` follows the link.
 
-Written in Vim9 script, no external tools. Needs Vim 9.1 with `+textprop`.
+Written in Vim9 script. Needs Vim 9.1 with `+textprop`. The rendering itself
+uses no external tools; only the optional [images](#images-experimental) do.
 
 ## Install
 
@@ -40,11 +41,39 @@ nmap <leader>ms <Plug>(PrettyViewSplit)
 
 See `:help prettyview` for options and highlight groups.
 
+## Images (experimental)
+
+On a Vim with image popups (9.2.0612 or later built with `+image`; check with
+`:echo has('image')`), images that stand on their own in a paragraph, such as
+screenshots, logos and badges, are drawn in popups under their caption.
+Elsewhere they show as `[image: alt text]`.
+
+> [!IMPORTANT]
+> Images rely on external programs, which the plugin runs for you:
+>
+> - **Python 3 with [Pillow](https://pypi.org/project/pillow/)**
+>   (`pip install Pillow`) decodes PNG, JPEG, GIF and other bitmap formats
+>   (`tools/decode_image.py`).
+> - **[resvg](https://github.com/linebender/resvg)** rasterizes **SVG**
+>   images, which includes most badges. Install it with
+>   `winget install linebender.resvg`, `brew install resvg` or
+>   `cargo install resvg`. Without resvg, SVGs stay as captions.
+> - **Remote images** (http/https) are downloaded with Python only from hosts
+>   you trust. This is off by default, so opening a markdown file makes no
+>   network requests until you opt in:
+>
+>   ```vim
+>   let g:prettyview_remote_images = ['github.com', 'img.shields.io']  " or 1 for any host
+>   ```
+
+See `:help prettyview-images` for the other options (`g:prettyview_resvg`,
+`g:prettyview_python`, `g:prettyview_image_max_rows`, ...).
+
 ## Tests and lint
 
 ```sh
 vim -Nu test/vimrc -c 'Vader! test/*.vader'
-vinter plugin && vinter autoload/prettyview.vim && vinter autoload/prettyview/render.vim
+vinter plugin && vinter autoload/prettyview.vim && vinter autoload/prettyview/render.vim && vinter autoload/prettyview/image.vim
 ```
 
 Lint with [vinter](https://github.com/DanBradbury/vinter) 0.8.0 or newer.
