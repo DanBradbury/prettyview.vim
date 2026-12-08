@@ -206,6 +206,9 @@ export def Refill(): void
         add(pv.links, [lnum, p[0] + margin + 1, p[0] + margin + p[1], p[3]])
       endif
     endfor
+    for [col, n, url] in get(l, 'links', [])
+      add(pv.links, [lnum, col + margin + 1, col + margin + n, url])
+    endfor
     if has_key(l, 'heading')
       pv.anchors[Slug(l.heading, seen)] = lnum
       add(pv.headings, lnum)

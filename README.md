@@ -45,8 +45,9 @@ See `:help prettyview` for options and highlight groups.
 
 On a Vim with image popups (9.2.0612 or later built with `+image`; check with
 `:echo has('image')`), images that stand on their own in a paragraph, such as
-screenshots, logos and badges, are drawn in popups under their caption.
-Elsewhere they show as `[image: alt text]`.
+screenshots, logos and badges, are drawn in popups in place of their alt text,
+side by side like GitHub lays out a row of badges. Elsewhere, or when an image
+cannot be shown, they appear as `[image: alt text]`.
 
 > [!IMPORTANT]
 > Images rely on external programs, which the plugin runs for you:

@@ -7,9 +7,10 @@ vim9script
 # when resvg is installed the decoder rasterizes SVGs with it.
 #
 # Flow: the renderer puts each image of an image-only paragraph on its own
-# caption line.  Expand() decodes the image and inserts blank lines under the
-# caption to make room; Show() anchors a popup holding the pixels to a text
-# property on the caption, so it scrolls with the text.
+# caption line.  Expand() decodes the images and swaps the captions for blank
+# lines that make room for them, side by side like on GitHub; Show() anchors
+# a popup holding the pixels to a text property there, so it scrolls with the
+# text.
 
 #
 # Remote (http/https) images are only fetched when g:prettyview_remote_images
@@ -176,34 +177,80 @@ def Decode(path: string, max_w: number, max_h: number): dict<any>
   return img
 enddef
 
-# Decode the images on caption lines (those with `img`) and insert blank
-# lines under each to reserve its height.  Caption lines get `imgdata`.
-export def Expand(rendered: list<dict<any>>, dir: string, width: number): list<dict<any>>
-  var cell: list<number> = CellPixels()
-  var max_w: number = width * cell[0]
-  var max_h: number = get(g:, 'prettyview_image_max_rows', 20) * cell[1]
+# Where Enter on an image goes: the link around it, else the image itself.
+def Href(l: dict<any>): string
+  for p in l.p
+    if p[2] == 'link'
+      return p[3]
+    endif
+  endfor
+  return get(l, 'img', '')
+enddef
+
+# Lay out `imgs` ({img, href} dicts) left to right, a cell apart, wrapping at
+# `width` cells the way GitHub flows a row of badges.  Each image row becomes
+# blank lines as tall as its tallest image; the first carries `imgs`
+# ([col, imgdata] pairs) and every line `links` ([col, len, url]).
+def Flow(imgs: list<dict<any>>, src: number, width: number, cell: list<number>): list<dict<any>>
+  var rows: list<list<dict<any>>> = [[]]
+  var x: number = 0
+  for im in imgs
+    var w: number = (im.img.width + cell[0] - 1) / cell[0]
+    if x > 0 && x + w > width
+      add(rows, [])
+      x = 0
+    endif
+    add(rows[-1], {col: x, w: w, h: (im.img.height + cell[1] - 1) / cell[1], img: im.img, href: im.href})
+    x += w + 1
+  endfor
   var out: list<dict<any>> = []
-  for l in rendered
-    add(out, l)
-    var path: string = Resolve(get(l, 'img', ''), dir)
-    if path == ''
-      continue
-    endif
-    var img: dict<any> = Decode(path, max_w, max_h)
-    if empty(img)
-      continue
-    endif
-    l.imgdata = img
-    var rows: number = (img.height + cell[1] - 1) / cell[1]
-    for _ in range(rows)
-      add(out, {t: '', p: [], s: l.s})
+  for row in rows
+    var height: number = max(mapnew(row, (_, v) => v.h))
+    var right: number = row[-1].col + row[-1].w
+    for r in range(height)
+      var ln: dict<any> = {t: repeat(' ', right), p: [], s: src,
+        links: mapnew(filter(copy(row), (_, v) => r < v.h && v.href != ''), (_, v) => [v.col, v.w, v.href])}
+      if r == 0
+        ln.imgs = mapnew(row, (_, v) => [v.col, v.img])
+      endif
+      add(out, ln)
     endfor
   endfor
   return out
 enddef
 
+# Replace the caption lines (those with `img`) of each image paragraph with
+# rows of blank lines that make room for the decoded images.  Images that
+# cannot be shown (yet) keep their caption.
+export def Expand(rendered: list<dict<any>>, dir: string, width: number): list<dict<any>>
+  var cell: list<number> = CellPixels()
+  var max_w: number = width * cell[0]
+  var max_h: number = get(g:, 'prettyview_image_max_rows', 20) * cell[1]
+  var out: list<dict<any>> = []
+  var flow: list<dict<any>> = []
+  var flow_src: number = -1
+  for l in rendered
+    var path: string = Resolve(get(l, 'img', ''), dir)
+    var img: dict<any> = path == '' ? {} : Decode(path, max_w, max_h)
+    if !empty(flow) && (empty(img) || l.s != flow_src)
+      extend(out, Flow(flow, flow_src, width, cell))
+      flow = []
+    endif
+    if empty(img)
+      add(out, l)
+    else
+      add(flow, {img: img, href: Href(l)})
+      flow_src = l.s
+    endif
+  endfor
+  if !empty(flow)
+    extend(out, Flow(flow, flow_src, width, cell))
+  endif
+  return out
+enddef
+
 # Create the popups for the current (preview) buffer, which must already
-# hold `rendered`.  Each popup sits just under its caption line.
+# hold `rendered`.  Each popup covers the blank cells Expand() reserved.
 export def Show(rendered: list<dict<any>>, margin: number): void
   if empty(prop_type_get(ANCHOR))
     prop_type_add(ANCHOR, {})
@@ -212,27 +259,26 @@ export def Show(rendered: list<dict<any>>, margin: number): void
   var ids: list<number> = []
   var k: number = 0
   for i in range(len(rendered))
-    var l: dict<any> = rendered[i]
-    if !has_key(l, 'imgdata')
-      continue
-    endif
-    k += 1
-    # Zero width: a textprop popup goes after the end of its property, so this
-    # puts the image's top-left corner right under the caption's first cell.
-    prop_add(i + 1, margin + 1, {type: ANCHOR, length: 0, id: k})
-    add(ids, popup_create('', {
-      textprop: ANCHOR,
-      textpropid: k,
-      textpropwin: win_getid(),
-      pos: 'topleft',
-      line: 0,
-      col: 0,
-      image: {data: l.imgdata.data, width: l.imgdata.width, height: l.imgdata.height},
-      fixed: true,
-      wrap: false,
-      zindex: 50,
-      highlight: 'Normal',
-    }))
+    for [col, img] in get(rendered[i], 'imgs', [])
+      k += 1
+      # Zero width: a textprop popup goes below and after its property, so
+      # line -1 puts the image's top-left corner on the anchor's own cell.
+      prop_add(i + 1, margin + col + 1, {type: ANCHOR, length: 0, id: k})
+      add(ids, popup_create('', {
+        textprop: ANCHOR,
+        textpropid: k,
+        textpropwin: win_getid(),
+        pos: 'topleft',
+        posinvert: false,
+        line: -1,
+        col: 0,
+        image: {data: img.data, width: img.width, height: img.height},
+        fixed: true,
+        wrap: false,
+        zindex: 50,
+        highlight: 'Normal',
+      }))
+    endfor
   endfor
   popups[string(buf)] = ids
 enddef
