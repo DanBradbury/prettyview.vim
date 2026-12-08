@@ -91,9 +91,13 @@ g:prettyview_remote_images  Which remote images to download. Off by default,
                             shows the caption until the image arrives.
 g:prettyview_python         Python to run the decoder with (default 'python'
                             on Windows, 'python3' elsewhere).
+g:prettyview_image_scale    How much to enlarge images. By default a cell
+                            height / 24, which matches GitHub: there an image
+                            shows at its own size in CSS pixels, beside 24 px
+                            lines of text, so a badge is most of a row tall.
 g:prettyview_image_max_rows Tallest image in screen lines (default 20).
                             Images are scaled down to fit this and the text
-                            width, never up.
+                            width.
 g:prettyview_cell_pixels    [width, height] of a screen cell in pixels, used
                             to size images. Default: |getcellpixels()|, else
                             [8, 17].

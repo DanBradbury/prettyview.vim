@@ -54,6 +54,15 @@ def CellPixels(): list<number>
   return [8, 17]
 enddef
 
+# How much to enlarge images: GitHub shows them at their own size in CSS
+# pixels beside 24 px lines of text, so a CSS pixel is a cell height / 24.
+def Scale(cell: list<number>): float
+  if exists('g:prettyview_image_scale')
+    return 0.0 + g:prettyview_image_scale
+  endif
+  return cell[1] / 24.0
+enddef
+
 # Whether g:prettyview_remote_images lets us download `url`: off by default;
 # true trusts every host, a list trusts those hosts and their subdomains.
 export def RemoteAllowed(url: string): bool
@@ -147,19 +156,21 @@ def Resolve(url: string, dir: string): string
   return filereadable(path) ? path : ''
 enddef
 
-# Decode `path` to fit in max_w x max_h pixels; {} when that fails.
-def Decode(path: string, max_w: number, max_h: number): dict<any>
+# Decode `path` at `scale` times its size, shrunk to fit in max_w x max_h
+# pixels; {} when that fails.
+def Decode(path: string, max_w: number, max_h: number, scale: float): dict<any>
   # SVGs are rasterized with resvg when it is installed
   var resvg: string = get(g:, 'prettyview_resvg', 'resvg')
   resvg = executable(resvg) == 1 ? exepath(resvg) : ''
-  var key: string = path .. '|' .. max_w .. 'x' .. max_h .. '|' .. getftime(path) .. '|' .. resvg
+  var key: string = path .. '|' .. max_w .. 'x' .. max_h .. '|' .. string(scale) .. '|' .. getftime(path) .. '|' .. resvg
   if has_key(cache, key)
     return cache[key]
   endif
   var out: string = tempname()
   # forward slashes: backslashes in Windows paths get eaten when 'shell' is a
   # POSIX shell (e.g. Vim started from Git Bash); Python accepts either
-  var args: list<string> = [Python(), '-I', DECODER, path, string(max_w), string(max_h), out]
+  var args: list<string> = [Python(), '-I', DECODER, path, string(max_w), string(max_h),
+    printf('%.4f', scale), out]
   if resvg != ''
     add(args, resvg)
   endif
@@ -226,12 +237,13 @@ export def Expand(rendered: list<dict<any>>, dir: string, width: number): list<d
   var cell: list<number> = CellPixels()
   var max_w: number = width * cell[0]
   var max_h: number = get(g:, 'prettyview_image_max_rows', 20) * cell[1]
+  var scale: float = Scale(cell)
   var out: list<dict<any>> = []
   var flow: list<dict<any>> = []
   var flow_src: number = -1
   for l in rendered
     var path: string = Resolve(get(l, 'img', ''), dir)
-    var img: dict<any> = path == '' ? {} : Decode(path, max_w, max_h)
+    var img: dict<any> = path == '' ? {} : Decode(path, max_w, max_h, scale)
     if !empty(flow) && (empty(img) || l.s != flow_src)
       extend(out, Flow(flow, flow_src, width, cell))
       flow = []

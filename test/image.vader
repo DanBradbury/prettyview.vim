@@ -1,6 +1,9 @@
 " Image popups (PoC).  The popups themselves need Vim 9.2.0612+ with +image;
 " these tests cover the parts that do not: layout and decoding.
 
+Execute (layout tests show images at their own size):
+  let g:prettyview_image_scale = 1
+
 Execute (image-only paragraphs become one caption line per image):
   let out = prettyview#render#Render(['![Logo](a.png) ![CI](b.svg)'], 40, {'images': v:true})
   AssertEqual ['[image: Logo]', '[image: CI]'], map(copy(out), 'v:val.t')
@@ -117,3 +120,31 @@ Execute (a list trusts only those hosts and their subdomains):
   AssertEqual v:false, prettyview#image#RemoteAllowed('https://evil.example/?github.com')
   AssertEqual v:false, prettyview#image#RemoteAllowed('https://github.com@evil.example/a.png')
   unlet g:prettyview_remote_images
+
+Execute (by default images grow with the cell height, 24 px to a row):
+  unlet g:prettyview_image_scale
+  let g:prettyview_cell_pixels = [16, 48]
+  let rendered = prettyview#render#Render(['![dot](dot.png)'], 40, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
+  " scale 48 / 24 = 2: 80x34 becomes 160x68, 10 cells by 2 rows
+  AssertEqual [160, 68], [out[0].imgs[0][1].width, out[0].imgs[0][1].height]
+  AssertEqual [repeat(' ', 10), repeat(' ', 10)], map(copy(out), 'v:val.t')
+
+Execute (the scale still shrinks to fit the width):
+  let g:prettyview_image_scale = 3
+  let g:prettyview_cell_pixels = [8, 17]
+  let rendered = prettyview#render#Render(['![dot](dot.png)'], 20, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 20)
+  " 240 px wide would not fit 20 cells * 8 px = 160 px
+  AssertEqual [160, 68], [out[0].imgs[0][1].width, out[0].imgs[0][1].height]
+
+Execute (SVGs are rasterized at the scale):
+  if !executable('resvg')
+    Log 'SKIPPED: resvg is not installed'
+  else
+    let g:prettyview_image_scale = 2
+    let rendered = prettyview#render#Render(['![badge](badge.svg)'], 40, {'images': v:true})
+    let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
+    AssertEqual [160, 40], [out[0].imgs[0][1].width, out[0].imgs[0][1].height]
+  endif
+  unlet g:prettyview_image_scale g:prettyview_cell_pixels
