@@ -45,6 +45,9 @@ g:prettyview_split          Command that opens the split
                             (default 'vertical rightbelow new').
 g:prettyview_scroll_sync    0 to stop the split following the cursor.
 g:prettyview_code_syntax    0 to skip syntax highlighting in code blocks.
+g:prettyview_clear_matches  0 to keep other plugins' |:match| and
+                            |matchadd()| highlights (such as trailing
+                            whitespace) in the preview window.
 g:prettyview_glyphs         Dict overriding glyphs; keys: bullets (list),
                             task_todo, task_done, quote, hr, h1, h2. >
     let g:prettyview_glyphs = {'bullets': ['-', '*', '+']}

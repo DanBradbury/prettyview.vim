@@ -225,7 +225,16 @@ export def Refill(): void
     image.Show(rendered, margin)
   endif
   Syntax(langs)
+  ClearMatches()
   winrestview(view)
+enddef
+
+# Other plugins' window matches (e.g. trailing-whitespace highlighters,
+# which light up the padding of code blocks) don't belong in a preview.
+def ClearMatches(): void
+  if get(g:, 'prettyview_clear_matches', true)
+    clearmatches()
+  endif
 enddef
 
 # Box borders get a syntax match; fenced code gets the language's syntax.
@@ -324,6 +333,9 @@ def SetupPreview(src: number, mode: string): void
   nnoremap <buffer> <silent> [[ <ScriptCmd>Heading(-1)<CR>
   nnoremap <buffer> <silent> R <ScriptCmd>Refill()<CR>
 
+  # plugins re-add their matches when a window shows the buffer
+  autocmd BufWinEnter <buffer> ClearMatches()
+
   # image popups are not tied to the buffer's lifetime: close them ourselves
   execute 'autocmd BufWipeout <buffer=' .. bufnr() .. '> ++once image.Clear(' .. bufnr() .. ')'
 enddef
@@ -365,9 +377,11 @@ export def Toggle(): void
   for o in WOPTS
     wopts[o] = getwinvar(0, '&' .. o)
   endfor
+  var matches: list<dict<any>> = getmatches()
   silent keepalt hide enew
   SetupPreview(src, 'inplace')
   b:prettyview.wopts = wopts
+  b:prettyview.matches = matches
   b:prettyview_width = winwidth(0)
   Refill()
   Place(ToPreview(b:prettyview.map, srcline), row)
@@ -389,6 +403,9 @@ def Close(): void
   for [o, v] in items(get(pv, 'wopts', {}))
     setwinvar(0, '&' .. o, v)
   endfor
+  if has_key(pv, 'matches')
+    setmatches(pv.matches)
+  endif
   Place(line, row)
 enddef
 

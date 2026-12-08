@@ -78,3 +78,14 @@ Execute (html comments and tags are hidden):
 Execute (source line mapping):
   let out = prettyview#render#Render(['# T', '', 'para'], 20)
   AssertEqual [1, 1, 0, 3], map(copy(out), 'v:val.s')
+
+Execute (other plugins' window matches are hidden in the preview):
+  new
+  call setline(1, ['```sh', 'x', '```'])
+  hi PrettyViewTestMatch ctermbg=red
+  match PrettyViewTestMatch /\s\+$/
+  PrettyView
+  AssertEqual [], getmatches()
+  PrettyView
+  AssertEqual ['PrettyViewTestMatch'], map(getmatches(), 'v:val.group')
+  bwipeout!
