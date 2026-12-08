@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="140" viewBox="0 0 640 140">
+  <title>prettyview.vim</title>
+  <g transform="translate(16 22)">
+    <rect width="96" height="96" rx="20" fill="#019733"/>
+    <rect x="22" y="26" width="52" height="8" rx="4" fill="#ffffff"/>
+    <rect x="22" y="44" width="38" height="6" rx="3" fill="#ffffff" opacity=".75"/>
+    <rect x="22" y="58" width="46" height="6" rx="3" fill="#ffffff" opacity=".75"/>
+    <rect x="22" y="72" width="30" height="6" rx="3" fill="#ffffff" opacity=".75"/>
+  </g>
+  <text x="136" y="88" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="56" font-weight="700" fill="#1f2328">prettyview<tspan fill="#656d76" font-weight="400">.vim</tspan></text>
+</svg>

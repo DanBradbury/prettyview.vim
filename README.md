@@ -1,10 +1,26 @@
-# prettyview.vim
+<div align="center">
 
-Read markdown rendered, without leaving Vim. `:PrettyView` swaps the raw
-markdown for a rendering: headings with rules, wrapped paragraphs, styled
-emphasis, inline code pills, shaded code blocks with real syntax highlighting,
-box-drawn tables that wrap to fit, bullets, task lists, quotes and GitHub
-alerts. Link markup is hidden, and `<CR>` follows the link.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo-light.svg" alt="prettyview.vim" width="320">
+</picture>
+
+**Read your markdown rendered, without leaving Vim.**
+
+[![Vim 9.1+](https://img.shields.io/badge/Vim-9.1%2B-019733?logo=vim&logoColor=white)](https://www.vim.org)
+[![License](https://img.shields.io/github/license/DanBradbury/prettyview.vim)](LICENSE)
+
+<img src="doc/preview.png" alt="A README in Vim, with its markdown source on the left and the PrettyView rendering on the right" width="800">
+
+[Install](#install) · [Use](#use) · [Images](#images-experimental) · [Docs](doc/prettyview.txt)
+
+</div>
+
+`:PrettyView` swaps the raw markdown for a rendering: headings with rules,
+wrapped paragraphs, styled emphasis, inline code pills, shaded code blocks with
+real syntax highlighting, box-drawn tables that wrap to fit, bullets, task
+lists, quotes and GitHub alerts. Link markup is hidden, and `<CR>` follows the
+link.
 
 Written in Vim9 script. Needs Vim 9.1 with `+textprop`. The rendering itself
 uses no external tools; only the optional [images](#images-experimental) do.
