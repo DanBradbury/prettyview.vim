@@ -63,10 +63,12 @@ paragraph (a logo, a screenshot, a row of badges) are drawn in popups that
 take the place of their "[image: alt]" caption and scroll with the text.
 Images of one paragraph sit side by side, a cell apart, and wrap at the text
 width, as on GitHub. <CR> on an image follows the link around it, or opens
-the image when there is none. Vim takes raw pixels,
-not image files, so PrettyView decodes them with tools/decode_image.py, which
-needs Python with Pillow (pip install Pillow). Without these, images stay as
-captions.
+the image when there is none.
+
+PrettyView uses ImageMagick 7 (magick) to resize images and convert the
+first frame to raw RGBA pixels for Vim. Without magick, images stay as
+captions. On macOS, "brew install imagemagick resvg" installs both tools
+needed to display bitmap and SVG images.
 
 SVG images (most badges) are rasterized with resvg
 (https://github.com/linebender/resvg) when it is installed; without it they
@@ -78,19 +80,21 @@ images are only downloaded from hosts you trust, see
 |g:prettyview_remote_images|.
 
 g:prettyview_images         0 to keep images as captions (default 1).
-g:prettyview_resvg          resvg program used for SVG (default 'resvg').
+g:prettyview_magick         ImageMagick 7 executable (default 'magick').
+g:prettyview_resvg          SVG rasterizer (default 'resvg').
+g:prettyview_curl           Download executable (default 'curl').
                                                   *g:prettyview_remote_images*
 g:prettyview_remote_images  Which remote images to download. Off by default,
                             so opening a markdown file makes no network
                             requests. 1 trusts every host; a list trusts only
                             those hosts and their subdomains: >
     let g:prettyview_remote_images = ['github.com', 'githubusercontent.com']
-<                           Downloads run in the background (Python's urllib,
-                            10 second timeout, at most 10 MB) into Vim's temp
-                            directory, once per url per session. The preview
-                            shows the caption until the image arrives.
-g:prettyview_python         Python to run the decoder with (default 'python'
-                            on Windows, 'python3' elsewhere).
+<                           With |+job| and curl, downloads run in the
+                            background (10 seconds per request, 10 MiB per
+                            file). Up to five redirects are followed, each
+                            subject to the same host check. Vim caches files
+                            in its temp directory for the session. The
+                            caption stays visible until the image arrives.
 g:prettyview_image_scale    How much to enlarge images. By default a cell
                             height / 24, which matches GitHub: there an image
                             shows at its own size in CSS pixels, beside 24 px

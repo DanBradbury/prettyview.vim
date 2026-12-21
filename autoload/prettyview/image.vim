@@ -2,25 +2,22 @@ vim9script
 # autoload/prettyview/image.vim - show markdown images in popups (PoC)
 #
 # Needs Vim 9.2.0612+ built with +image (popup `image` option).  Vim takes
-# raw RGBA pixels, not image files, so tools/decode_image.py (Python with
-# Pillow) decodes and scales each image first.  Pillow cannot read SVG, so
-# when resvg is installed the decoder rasterizes SVGs with it.
+# raw RGBA pixels. ImageMagick decodes and scales bitmaps. For SVGs we
+# rasterize with resvg first, at the requested zoom to keep text sharp.
 #
 # Flow: the renderer puts each image of an image-only paragraph on its own
 # caption line.  Expand() decodes the images and swaps the captions for blank
 # lines that make room for them, side by side like on GitHub; Show() anchors
 # a popup holding the pixels to a text property there, so it scrolls with the
 # text.
-
 #
 # Remote (http/https) images are only fetched when g:prettyview_remote_images
-# trusts their host.  tools/fetch_image.py downloads them in a background job
+# trusts their host.  curl downloads them in a background job
 # into Vim's temp dir (once per url per session); until then they show as
 # captions, and every preview is re-rendered when a download finishes.
 
-const DECODER: string = expand('<sfile>:p:h:h:h') .. '/tools/decode_image.py'
-const FETCHER: string = expand('<sfile>:p:h:h:h') .. '/tools/fetch_image.py'
 const ANCHOR: string = 'prettyview_imganchor'
+const MAX_BYTES: number = 10 * 1024 * 1024
 
 # decoded images: key -> {data: blob, width: number, height: number}
 var cache: dict<dict<any>> = {}
@@ -32,12 +29,12 @@ var downloads: dict<string> = {}
 var pending: dict<bool> = {}
 var redraw_timer: number = -1
 
-def Python(): string
-  return get(g:, 'prettyview_python', has('win32') ? 'python' : 'python3')
+def Magick(): string
+  return exepath(get(g:, 'prettyview_magick', 'magick'))
 enddef
 
 export def Enabled(): bool
-  return get(g:, 'prettyview_images', true) && has('image') && executable(Python()) == 1
+  return get(g:, 'prettyview_images', true) && has('image') && Magick() != ''
 enddef
 
 # [width, height] of a screen cell in pixels.
@@ -66,7 +63,7 @@ enddef
 # Whether g:prettyview_remote_images lets us download `url`: off by default;
 # true trusts every host, a list trusts those hosts and their subdomains.
 export def RemoteAllowed(url: string): bool
-  var host: string = tolower(matchstr(url, '^\chttps\=://\%([^/?#@]*@\)\=\zs[^/?#:]\+'))
+  var host: string = tolower(matchstr(url, '^\chttps\=://\zs[^/?#@:]\+\ze\%(:\d\+\)\=\%([/?#]\|$\)'))
   if host == ''
     return false
   endif
@@ -76,8 +73,8 @@ export def RemoteAllowed(url: string): bool
   var trust: any = get(g:, 'prettyview_remote_images', false)
   if type(trust) == v:t_list
     for h in trust
-      var t: string = tolower(type(h) == v:t_string ? h : string(h))
-      if host == t || host =~ '\V.' .. escape(t, '\') .. '\$'
+      var domain: string = tolower(type(h) == v:t_string ? h : string(h))
+      if host == domain || host =~ '\V.' .. escape(domain, '\') .. '\$'
         return true
       endif
     endfor
@@ -101,19 +98,41 @@ def RedrawLater(): void
   })
 enddef
 
-def Fetch(url: string): void
+def Fetch(url: string, target: string, redirects: number = 0): void
+  var curl: string = exepath(get(g:, 'prettyview_curl', 'curl'))
+  if curl == ''
+    downloads[url] = ''
+    return
+  endif
   pending[url] = true
   var out: string = tempname()
+  var meta: string = tempname()
   var err: list<string> = []
-  var cmd: list<string> = [Python(), '-I', FETCHER, url, tr(out, '\', '/')]
+  # Ignore curlrc and URL globbing. Check each redirect before following it.
+  var cmd: list<string> = [curl, '--disable', '--globoff', '--fail', '--silent',
+    '--show-error', '--proto', '=http,https', '--max-time', '10',
+    '--max-filesize', printf('%d', MAX_BYTES), '--user-agent', 'prettyview.vim',
+    '--output', out, '--write-out', '%{http_code} %{redirect_url}', '--url', target]
   var fetch_job: job = job_start(cmd, {
-    in_io: 'null', out_io: 'null',
+    in_io: 'null', out_io: 'file', out_name: meta,
     err_cb: (_, msg) => add(err, msg),
     exit_cb: (_, status) => {
       remove(pending, url)
-      downloads[url] = status == 0 && filereadable(out) ? out : ''
-      if status != 0
-        echomsg join(err, ' ')
+      var response: string = filereadable(meta) ? get(readfile(meta, '', 1), 0, '') : ''
+      delete(meta)
+      if status == 0 && response =~ '^2\d\d ' && filereadable(out) && getfsize(out) <= MAX_BYTES
+        downloads[url] = out
+      else
+        delete(out)
+        var next: string = strpart(response, 4)
+        if status == 0 && response =~ '^3\d\d ' && redirects < 5 && RemoteAllowed(next)
+          Fetch(url, next, redirects + 1)
+          return
+        endif
+        downloads[url] = ''
+        if !empty(err)
+          echomsg 'prettyview: ' .. join(err, ' ')
+        endif
       endif
       RedrawLater()
     },
@@ -121,6 +140,8 @@ def Fetch(url: string): void
   if job_status(fetch_job) == 'fail'
     remove(pending, url)
     downloads[url] = ''
+    delete(meta)
+    delete(out)
   endif
 enddef
 
@@ -134,7 +155,7 @@ def Remote(url: string): string
     return downloads[url]
   endif
   if !has_key(pending, url)
-    Fetch(url)
+    Fetch(url, url)
   endif
   return ''
 enddef
@@ -156,36 +177,66 @@ def Resolve(url: string, dir: string): string
   return filereadable(path) ? path : ''
 enddef
 
-# Decode `path` at `scale` times its size, shrunk to fit in max_w x max_h
-# pixels; {} when that fails.
-def Decode(path: string, max_w: number, max_h: number, scale: float): dict<any>
-  # SVGs are rasterized with resvg when it is installed
-  var resvg: string = get(g:, 'prettyview_resvg', 'resvg')
-  resvg = executable(resvg) == 1 ? exepath(resvg) : ''
-  var key: string = path .. '|' .. max_w .. 'x' .. max_h .. '|' .. string(scale) .. '|' .. getftime(path) .. '|' .. resvg
-  if has_key(cache, key)
-    return cache[key]
+# Downloads have no file extension. Check the contents too, so SVGs such as
+# badges always go through resvg, even if magick has its own SVG renderer.
+def IsSvg(path: string): bool
+  if path =~? '\.svgz\=$'
+    return true
   endif
+  var head: string = join(blob2str(readblob(path, 0, 1024), {encoding: 'none'}), ' ')
+  return head =~? '<svg\>'
+enddef
+
+def Convert(path: string, max_w: number, max_h: number, scale: float, magick: string, resvg: string): dict<any>
+  var src: string = path
+  var zoom: float = scale
   var out: string = tempname()
-  # forward slashes: backslashes in Windows paths get eaten when 'shell' is a
-  # POSIX shell (e.g. Vim started from Git Bash); Python accepts either
-  var args: list<string> = [Python(), '-I', DECODER, path, string(max_w), string(max_h),
-    printf('%.4f', scale), out]
-  if resvg != ''
-    add(args, resvg)
+  try
+    if IsSvg(path)
+      if resvg == ''
+        return {}
+      endif
+      src = tempname() .. '.png'
+      var messages: list<string> = systemlist([resvg, '--zoom', printf('%.6f', scale), path, src])
+      if v:shell_error != 0
+        echomsg 'prettyview: ' .. join(messages, ' ')
+        return {}
+      endif
+      zoom = 1.0
+    endif
+    # Select only frame zero. Compute the smaller of the requested zoom and
+    # both size limits before resizing, so a large image is resampled once.
+    var fit: string = printf('%%[fx:min(%.8f,min(%d/w,%d/h))*100]%%', zoom, max_w, max_h)
+    var result: list<string> = systemlist([magick, src .. '[0]', '-resize', fit,
+      '-colorspace', 'sRGB', '-depth', '8', '-write', 'rgba:' .. out, '-format', '%w %h', 'info:'])
+    if v:shell_error != 0 || empty(result) || result[-1] !~ '^\d\+ \d\+$'
+      echomsg 'prettyview: ' .. join(result, ' ')
+      return {}
+    endif
+    var [w, h] = map(split(result[-1]), (_, v) => str2nr(v))
+    if w < 1 || h < 1 || w > max_w || h > max_h || getfsize(out) != w * h * 4
+      return {}
+    endif
+    return {data: readblob(out), width: w, height: h}
+  finally
+    delete(out)
+    if src != path
+      delete(src)
+    endif
+  endtry
+enddef
+
+def Decode(path: string, max_w: number, max_h: number, scale: float): dict<any>
+  var magick: string = Magick()
+  if magick == ''
+    return {}
   endif
-  var cmd: string = join(mapnew(args, (_, a) => shellescape(tr(a, '\', '/'))))
-  var res: list<string> = mapnew(systemlist(cmd), (_, v) => trim(v))
-  var img: dict<any> = {}
-  if v:shell_error == 0 && !empty(res) && res[-1] =~ '^\d\+ \d\+$'
-    var wh: list<string> = split(res[-1])
-    img = {data: readblob(out), width: str2nr(wh[0]), height: str2nr(wh[1])}
-  else
-    echomsg 'prettyview: ' .. join(res, ' ')
+  var resvg: string = exepath(get(g:, 'prettyview_resvg', 'resvg'))
+  var key: string = string([path, getftime(path), max_w, max_h, scale, magick, resvg])
+  if !has_key(cache, key)
+    cache[key] = Convert(path, max_w, max_h, scale, magick, resvg)
   endif
-  delete(out)
-  cache[key] = img
-  return img
+  return cache[key]
 enddef
 
 # Where Enter on an image goes: the link around it, else the image itself.

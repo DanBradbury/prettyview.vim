@@ -65,28 +65,34 @@ screenshots, logos and badges, are drawn in popups in place of their alt text,
 side by side like GitHub lays out a row of badges. Elsewhere, or when an image
 cannot be shown, they appear as `[image: alt text]`.
 
-> [!IMPORTANT]
-> Images rely on external programs, which the plugin runs for you:
->
-> - **Python 3 with [Pillow](https://pypi.org/project/pillow/)**
->   (`pip install Pillow`) decodes PNG, JPEG, GIF and other bitmap formats
->   (`tools/decode_image.py`).
-> - **[resvg](https://github.com/linebender/resvg)** rasterizes **SVG**
->   images, which includes most badges. Install it with
->   `winget install linebender.resvg`, `brew install resvg` or
->   `cargo install resvg`. Without resvg, SVGs stay as captions.
-> - **Remote images** (http/https) are downloaded with Python only from hosts
->   you trust. This is off by default, so opening a markdown file makes no
->   network requests until you opt in:
->
->   ```vim
->   let g:prettyview_remote_images = ['github.com', 'img.shields.io']  " or 1 for any host
->   ```
+PrettyView calls these programs from your `PATH` as needed.
 
-See `:help prettyview-images` for the other options (`g:prettyview_resvg`,
-`g:prettyview_python`, `g:prettyview_image_max_rows`, ...).
+- **[ImageMagick 7](https://imagemagick.org/)** (`magick`) decodes and resizes
+  images for Vim. Animated images show their first frame.
+- **[resvg](https://github.com/linebender/resvg)** turns SVGs, including most
+  badges, into PNGs before ImageMagick processes them. Without it, SVGs
+  stay as captions.
+- **[curl](https://curl.se/)** downloads remote images in the background
+  when enabled. Local images work without it.
+
+On macOS, curl is included. Install the other two with Homebrew.
+
+```sh
+brew install imagemagick resvg
+```
+
+Remote images are **off by default**. To enable them, list trusted hosts
+in your vimrc. The list also covers subdomains and applies to redirects.
+
+```vim
+let g:prettyview_remote_images = ['github.com', 'img.shields.io']  " or 1 for any host
+```
+
+See `:help prettyview-images` for executable paths and sizing options.
 
 ## Tests and lint
+
+The image tests use `magick`. SVG rendering tests run when `resvg` is installed.
 
 ```sh
 vim -Nu test/vimrc -c 'Vader! test/*.vader'

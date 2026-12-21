@@ -22,6 +22,44 @@ Execute (without the option nothing changes):
   let out = prettyview#render#Render(['![Logo](a.png) ![CI](b.svg)'], 40)
   AssertEqual ['[image: Logo] [image: CI]'], map(copy(out), 'v:val.t')
 
+Execute (only magick is required for local bitmaps):
+  let g:prettyview_magick = 'no-such-magick'
+  AssertEqual v:false, prettyview#image#Enabled()
+  let g:prettyview_magick = exepath('magick')
+  let g:prettyview_curl = 'no-such-curl'
+  let g:prettyview_resvg = 'no-such-resvg'
+  AssertEqual !!has('image'), !!prettyview#image#Enabled()
+  let dir = fnamemodify(g:vader_file, ':p:h') . '/fixtures'
+  let rendered = prettyview#render#Render(['![dot](dot.png)'], 40, {'images': v:true})
+  let out = prettyview#image#Expand(rendered, dir, 40)
+  AssertEqual 0z1E78C8FF, out[0].imgs[0][1].data[0:3]
+  unlet g:prettyview_magick g:prettyview_curl g:prettyview_resvg
+
+Execute (only the first frame is decoded, including paths with spaces):
+  let path = tempname() . ' two frames.gif'
+  try
+    call system(['magick', '-size', '2x1', 'xc:red', 'xc:blue', path])
+    AssertEqual 0, v:shell_error
+    let rendered = prettyview#render#Render(['![frames](frames.gif)'], 40, {'images': v:true})
+    let rendered[0].img = path
+    let out = prettyview#image#Expand(rendered, '.', 40)
+    AssertEqual 0zFF0000FF.FF0000FF, out[0].imgs[0][1].data
+  finally
+    call delete(path)
+  endtry
+
+Execute (a corrupt bitmap keeps its caption):
+  let path = tempname() . '.png'
+  try
+    call writefile(['broken image'], path)
+    let rendered = prettyview#render#Render(['![broken](broken.png)'], 40, {'images': v:true})
+    let rendered[0].img = path
+    silent let out = prettyview#image#Expand(rendered, '.', 40)
+    AssertEqual ['[image: broken]'], map(copy(out), 'v:val.t')
+  finally
+    call delete(path)
+  endtry
+
 Execute (Expand swaps the caption for blank rows the image covers):
   let g:prettyview_cell_pixels = [8, 17]
   let dir = fnamemodify(g:vader_file, ':p:h') . '/fixtures'
@@ -80,6 +118,25 @@ Execute (without resvg an SVG stays a caption):
   silent let out = prettyview#image#Expand(rendered, fnamemodify(g:vader_file, ':p:h') . '/fixtures', 40)
   AssertEqual ['[image: badge]'], map(copy(out), 'v:val.t')
   unlet g:prettyview_resvg g:prettyview_cell_pixels
+
+Execute (extensionless downloaded badges also use resvg):
+  let path = tempname()
+  try
+    call writefile(['<?xml version="1.0"?>', '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"/>'], path)
+    let rendered = prettyview#render#Render(['![badge](badge)'], 40, {'images': v:true})
+    let rendered[0].img = path
+    let g:prettyview_resvg = 'no-such-resvg'
+    let out = prettyview#image#Expand(rendered, '.', 40)
+    AssertEqual '[image: badge]', out[0].t
+    unlet g:prettyview_resvg
+    if executable('resvg')
+      let out = prettyview#image#Expand(rendered, '.', 40)
+      AssertEqual 0z00000000.00000000, out[0].imgs[0][1].data
+    endif
+  finally
+    silent! unlet g:prettyview_resvg
+    call delete(path)
+  endtry
 
 Execute (with resvg an SVG is rasterized at its own size):
   if !executable('resvg')
