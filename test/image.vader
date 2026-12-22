@@ -13,6 +13,19 @@ Execute (linked badges keep the image source, not the link target):
   let out = prettyview#render#Render(['[![CI](badge.svg)](https://ci.example)'], 40, {'images': v:true})
   AssertEqual 'badge.svg', out[0].img
 
+Execute (a logo before an HTML heading stays in its own image paragraph):
+  let lines = ['<div align="center">',
+        \ '  <img src="doc/images/logo.svg" width="120" alt="Copilot Chat for Vim logo" />',
+        \ '  <h1>copilot-chat.vim</h1>', '</div>']
+  let out = prettyview#render#Render(lines, 80, {'images': v:true})
+  AssertEqual 'doc/images/logo.svg', get(out[0], 'img', '')
+  AssertEqual '[image: Copilot Chat for Vim logo]', out[0].t
+  AssertEqual ['copilot-chat.vim', 1, 3], [out[2].heading, out[2].level, out[2].s]
+
+Execute (a logo wrapped in an HTML heading still renders):
+  let out = prettyview#render#Render(['<h1 align="center"><img src="logo.svg" alt="Logo"></h1>'], 40, {'images': v:true})
+  AssertEqual ['logo.svg'], map(copy(out), 'v:val.img')
+
 Execute (images inside text stay inline):
   let out = prettyview#render#Render(['see ![x](a.png) here'], 40, {'images': v:true})
   AssertEqual ['see [image: x] here'], map(copy(out), 'v:val.t')

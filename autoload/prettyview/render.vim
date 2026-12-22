@@ -16,6 +16,7 @@ vim9script
 
 const NBSP: string = nr2char(0xa0)
 const LIST_RE: string = '^\( *\)\([-*+]\|\d\{1,9}[.)]\)\( \+\|$\)\(.*\)$'
+const HTML_HEADING_RE: string = '\c^\s\{0,3}<h\([1-6]\)\%(\s[^>]*\)\=>\(.*\)</h\1\s*>\s*$'
 const TABLE_SEP: string = '^\s*|\=\s*:\=-\+:\=\s*\%(|\s*:\=-\+:\=\s*\)*|\=\s*$'
 const REF_RE: string = '^\s\{0,3}\[\([^\]^][^\]]*\)\]:\s*<\=\([^[:space:]>]\+\)>\=\%(\s\+.*\)\=$'
 const INLINE_SPECIAL: string = '[\\`*_~[!<&h]'
@@ -118,6 +119,7 @@ enddef
 def Interrupts(line: string): bool
   return line =~ '^\s\{0,3}\%(`\{3,}\|\~\{3,}\|#\{1,6}\%(\s\|$\)\|>\|[-*+]\s\+\S\|1[.)]\s\+\S\|<!--\)'
     || line =~ '^\s\{0,3}\([-*_]\)\%(\s*\1\)\{2,}\s*$'
+    || line =~ HTML_HEADING_RE
 enddef
 
 # Prefix every line (first line gets `first`, others `rest`), shifting props.
@@ -192,7 +194,18 @@ def Blocks(L: list<string>, N: list<number>, width: number, ctx: dict<any>): lis
     # ATX heading
     m = matchlist(line, '^\s\{0,3}\(#\{1,6}\)\%(\s\+\(.\{-}\)\)\=\%(\s\+#\+\)\=\s*$')
     if !empty(m)
-      add(blocks, Heading(m[2], len(m[1]), width, N[i], ctx))
+      add(blocks, Heading(Inline(trim(m[2]), ctx), len(m[1]), width, N[i], ctx))
+      i += 1
+      continue
+    endif
+
+    # A standalone HTML heading ends the preceding paragraph, e.g. a logo.
+    m = matchlist(line, HTML_HEADING_RE)
+    if !empty(m)
+      # Some READMEs use the heading itself as a wrapper for the logo.
+      var title: dict<any> = Inline(trim(m[2]), ctx)
+      var pics: list<dict<any>> = ctx.images ? ImageLines(title, N[i]) : []
+      add(blocks, empty(pics) ? Heading(title, str2nr(m[1]), width, N[i], ctx) : pics)
       i += 1
       continue
     endif
@@ -300,7 +313,8 @@ def Blocks(L: list<string>, N: list<number>, width: number, ctx: dict<any>): lis
       j += 1
     endwhile
     if level > 0
-      add(blocks, Heading(join(mapnew(para, (_, v) => trim(v))), level, width, N[i], ctx))
+      var text: string = join(mapnew(para, (_, v) => trim(v)))
+      add(blocks, Heading(Inline(text, ctx), level, width, N[i], ctx))
     else
       add(blocks, Paragraph(para, pnums, width, ctx))
     endif
@@ -383,8 +397,7 @@ def ImageLines(r: dict<any>, src: number): list<dict<any>>
   return out
 enddef
 
-def Heading(text: string, level: number, width: number, lnum: number, ctx: dict<any>): list<dict<any>>
-  var r: dict<any> = Inline(trim(text), ctx)
+def Heading(r: dict<any>, level: number, width: number, lnum: number, ctx: dict<any>): list<dict<any>>
   var lines: list<dict<any>> = Wrap(r, width)
   if empty(lines)
     lines = [{t: '', p: []}]
